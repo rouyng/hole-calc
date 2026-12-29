@@ -8,7 +8,6 @@ The tests here are designed to unit test the math equations used for hole/pin si
 from holecalc import holecalc
 from decimal import Decimal
 import pytest
-import random
 import sys
 
 
@@ -83,106 +82,76 @@ class TestHoleSizeCalculation:
 class TestPinTolerance:
     """Unit test functions that calculate gage pin tolerances"""
 
-    def test_in_small_tolerances(self):
-        for t, v in {"XX": "0.000020",
-                     "X": "0.000040",
-                     "Y": "0.000070",
-                     "Z": "0.000100",
-                     "ZZ": "0.000200"}.items():
-            for _ in range(0, 20):
-                test_dia = str(round(random.uniform(.0009, .8250), 4))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="in")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="in")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
+    SMALL_IN = {
+        "XX": "0.000020", "X": "0.000040", "Y": "0.000070", "Z": "0.000100", "ZZ": "0.000200"
+    }
+    SMALL_MM = {
+        "XX": "0.00051", "X": "0.00102", "Y": "0.00178", "Z": "0.00254", "ZZ": "0.00508"
+    }
 
-    def test_in_large_tolerances(self):
-        for t, v in {"XX": "0.000100",
-                     "X": "0.000200",
-                     "Y": "0.000300",
-                     "Z": "0.000400",
-                     "ZZ": "0.000800"}.items():
-            for _ in range(0, 20):
-                test_dia = str(round(random.uniform(9.0101, 12.010), 4))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="in")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="in")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
+    def _check_tolerances(self, diameter, units, tolerances):
+        nominal = Decimal(diameter)
+        for tol_class, tolerance in tolerances.items():
+            delta = Decimal(tolerance)
+            plus = holecalc.pin_tolerance_limits(diameter, tol_class, True, units)
+            minus = holecalc.pin_tolerance_limits(diameter, tol_class, False, units)
+            assert plus == (nominal, nominal + delta)
+            assert minus == (nominal - delta, nominal)
 
-    def test_mm_small_tolerances(self):
-        for t, v in {"XX": "0.00051",
-                     "X": "0.00102",
-                     "Y": "0.00178",
-                     "Z": "0.00254",
-                     "ZZ": "0.00508"}.items():
-            for _ in range(0, 20):
-                test_dia = str(round(random.uniform(0.254, 2.096), 3))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="mm")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="mm")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
+    @pytest.mark.parametrize("diameter", ["0.0011", "0.5000", "0.8250"])
+    def test_in_small_tolerances(self, diameter):
+        self._check_tolerances(diameter, "in", self.SMALL_IN)
 
-    def test_mm_large_tolerances(self):
-        for t, v in {"XX": "0.00254",
-                     "X": "0.00508",
-                     "Y": "0.00762",
-                     "Z": "0.01016",
-                     "ZZ": "0.02032"}.items():
-            for _ in range(0, 20):
-                test_dia = str(round(random.uniform(228.86, 305.05), 3))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="mm")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
-                pos_result = holecalc.pin_tolerance_limits(test_dia, t, True, units="mm")
-                assert pos_result == (Decimal(test_dia), Decimal(test_dia) + Decimal(v))
+    @pytest.mark.parametrize("diameter", ["9.0101", "10.0000", "12.0100"])
+    def test_in_large_tolerances(self, diameter):
+        self._check_tolerances(diameter, "in", {
+            "XX": "0.000100", "X": "0.000200", "Y": "0.000300", "Z": "0.000400", "ZZ": "0.000800"
+        })
+
+    @pytest.mark.parametrize("diameter", ["0.255", "10.000", "20.960"])
+    def test_mm_small_tolerances(self, diameter):
+        self._check_tolerances(diameter, "mm", self.SMALL_MM)
+
+    @pytest.mark.parametrize("diameter", ["228.851", "250.000", "305.050"])
+    def test_mm_large_tolerances(self, diameter):
+        self._check_tolerances(diameter, "mm", {
+            "XX": "0.00254", "X": "0.00508", "Y": "0.00762", "Z": "0.01016", "ZZ": "0.02032"
+        })
 
     def test_invalid_tolerance_units(self):
-        test_dia = str(round(random.uniform(0.0009, 12.26), 4))
-        with pytest.raises(ValueError) as execinfo:
-            holecalc.pin_tolerance_limits(test_dia, "X", True, units="garbage")
-            assert "Invalid units" in str(execinfo)
+        with pytest.raises(ValueError, match="Invalid units"):
+            holecalc.pin_tolerance_limits("1.0", "X", True, units="garbage")
 
     def test_invalid_tolerance_class(self):
-        test_dia = str(round(random.uniform(0.0009, 12.26), 4))
-        with pytest.raises(ValueError) as execinfo:
-            holecalc.pin_tolerance_limits(test_dia, "YX", True, units="in")
-            assert "Invalid tolerance class" in str(execinfo)
+        with pytest.raises(ValueError, match="Invalid tolerance class"):
+            holecalc.pin_tolerance_limits("1.0", "YX", True, units="in")
 
-    def test_in_tolerance_bounds(self):
-        test_dia = str(round(random.uniform(0.00005, 0.0010), 4))
-        assert holecalc.pin_tolerance_limits(test_dia, "X", True, units="in") is None
+    # The current lower limits are exclusive and differ between the two unit systems.
+    @pytest.mark.parametrize("units, diameter", [
+        ("in", "0.0009"), ("in", "0.0010"), ("in", "21.0101"),
+        ("mm", "0.253"), ("mm", "0.254"), ("mm", "533.651"),
+    ])
+    def test_out_of_range_diameters(self, units, diameter):
+        assert holecalc.pin_tolerance_limits(diameter, "X", True, units) is None
 
-    def test_mm_tolerance_bounds(self):
-        test_dia = str(round(random.uniform(0.00005, 0.254), 4))
-        assert holecalc.pin_tolerance_limits(test_dia, "X", True, units="mm") is None
+    @pytest.mark.parametrize("units, diameter, maximum", [
+        ("in", "21.010", "21.010500"),
+        ("mm", "533.65", "533.66270"),
+    ])
+    def test_upper_limit_is_inclusive(self, units, diameter, maximum):
+        result = holecalc.pin_tolerance_limits(diameter, "X", True, units)
+        assert result == (Decimal(diameter), Decimal(maximum))
 
-    # Test functions that wrap pin_tolerance_limits for gui use
-    def test_pin_size_wrapper_in(self):
-        for t, v in {"XX": "0.000020",
-                     "X": "0.00004",
-                     "Y": "0.00007",
-                     "Z": "0.0001",
-                     "ZZ": "0.0002"}.items():
-            for _ in range(0, 20):
-                test_dia = str(round(random.uniform(.0009, .8250), 4))
-                pos_result = holecalc.pin_size_wrapper(test_dia, t, True, "in")
-                desired_result = Decimal(test_dia) + Decimal(v)
-                precision = Decimal("0.00001")
-                assert pos_result['result'] == (Decimal(test_dia).quantize(precision),
-                                                desired_result.quantize(precision))
-
-    def test_pin_size_wrapper_mm(self):
-        for t, v in {"XX": "0.00051",
-                     "X": "0.00102",
-                     "Y": "0.00178",
-                     "Z": "0.00254",
-                     "ZZ": "0.00508"}.items():
-            for _ in range(0, 20):
-                test_dia = str(round(random.uniform(1.00, 20.95), 3))
-                pos_result = holecalc.pin_size_wrapper(test_dia, t, True, "mm")
-                desired_result = Decimal(test_dia) + Decimal(v)
-                precision = Decimal("0.00001")
-                assert pos_result['result'] == (Decimal(test_dia).quantize(precision),
-                                                desired_result.quantize(precision))
+    @pytest.mark.parametrize("units, diameter, tolerances", [
+        ("in", "0.0011", SMALL_IN), ("in", "0.8250", SMALL_IN),
+        ("mm", "0.255", SMALL_MM), ("mm", "20.960", SMALL_MM),
+    ])
+    def test_pin_size_wrapper(self, units, diameter, tolerances):
+        nominal = Decimal(diameter)
+        for tol_class, tolerance in tolerances.items():
+            result = holecalc.pin_size_wrapper(diameter, tol_class, True, units)
+            assert result['error'] is None
+            assert result['result'] == (nominal, nominal + Decimal(tolerance))
 
 
 class TestReversePin:
